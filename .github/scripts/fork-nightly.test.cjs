@@ -245,6 +245,24 @@ test("release notes combine new upstream and fork commits without setup text or 
       releases: [{ ...previous, body: `<!-- fork-nightly-source:${unrelated} -->` }],
     }),
   );
+
+  const message = path.join(fork, "long-commit-message.txt");
+  fs.writeFileSync(message, `fix: long Unicode subject ${"\u{1f680}".repeat(32_000)}\n`);
+  git(fork, "commit", "--allow-empty", "-F", message);
+  const newerSource = git(fork, "rev-parse", "HEAD");
+  const oversized = releaseBodyFixture(fork, {
+    ...options,
+    sha: newerSource,
+    releases: [previous],
+  });
+  assert.ok(Buffer.byteLength(oversized) <= 125_000);
+  assert.match(oversized, /11 changes from 1 contributor/);
+  assert.match(oversized, /fix: long Unicode subject/);
+  assert.match(oversized, /full changelog exceeds GitHub's release notes limit/);
+  assert.ok(
+    oversized.includes(`https://github.com/amv146/t3code/compare/${previousSha}...${newerSource}`),
+  );
+  assert.ok(oversized.includes(`<!-- fork-nightly-source:${newerSource} -->`));
 });
 
 test("merges and pushes the nightly without losing personal commits, then skips an unchanged release", (t) => {

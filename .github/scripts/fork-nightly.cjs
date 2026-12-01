@@ -1,6 +1,7 @@
 const { execFileSync } = require("node:child_process");
 
 const nightlyPattern = /^v(\d+\.\d+\.\d+)-nightly\.(\d{8})\.(\d+)$/;
+const releaseBodyMaxBytes = 125_000;
 
 function selectLatestNightly(releases) {
   const nightly = releases
@@ -93,26 +94,34 @@ function forkReleaseBody(upstreamTag, upstreamSha, sha, { version, releases }) {
     ({ commit, subject }) =>
       `- ${subject} ([${commit.slice(0, 7)}](https://github.com/amv146/t3code/commit/${commit}))`,
   );
-  return [
-    `**v${version}** · ${plural(commits.length, "change")} from ${plural(contributors, "contributor")}`,
-    "",
-    ...summary,
-    ...(remaining > 0
-      ? ["", `### Plus ${remaining} more ${remaining === 1 ? "change" : "changes"}.`]
-      : []),
-    "",
-    "<details>",
-    "<summary>Full changelog</summary>",
-    "",
-    ...fullChangelog,
-    "",
-    `[Compare changes](https://github.com/amv146/t3code/compare/${base}...${sha})`,
-    `[Upstream nightly](https://github.com/pingdotgg/t3code/releases/tag/${upstreamTag})`,
-    "",
-    "</details>",
-    marker,
-    "",
-  ].join("\n");
+  const render = (summaryLines, changelogLines) =>
+    [
+      `**v${version}** · ${plural(commits.length, "change")} from ${plural(contributors, "contributor")}`,
+      "",
+      ...summaryLines,
+      ...(remaining > 0
+        ? ["", `### Plus ${remaining} more ${remaining === 1 ? "change" : "changes"}.`]
+        : []),
+      "",
+      "<details>",
+      "<summary>Full changelog</summary>",
+      "",
+      ...changelogLines,
+      "",
+      `[Compare changes](https://github.com/amv146/t3code/compare/${base}...${sha})`,
+      `[Upstream nightly](https://github.com/pingdotgg/t3code/releases/tag/${upstreamTag})`,
+      "",
+      "</details>",
+      marker,
+      "",
+    ].join("\n");
+  const body = render(summary, fullChangelog);
+  if (Buffer.byteLength(body) <= releaseBodyMaxBytes) return body;
+
+  const shortSummary = summary.map((line) => line.replace(/^(.{299}).+$/su, "$1…"));
+  return render(shortSummary, [
+    "The full changelog exceeds GitHub's release notes limit. Use the comparison link below.",
+  ]);
 }
 
 async function prepareForkNightly({ github, context, core }) {
