@@ -35,6 +35,10 @@ shows the failure, and the last working release remains available until a
 replacement passes. Publication also stops if `main` changes while the installer
 is building. Do not discard personal commits to make sync pass.
 
+If the WSL archive smoke check reports a missing web manifest, check the JS
+bundle artifact handoff. GitHub excludes hidden files by default, so the bundle
+stages the manifest under a visible filename and packaging restores it to `.vite/`.
+
 ## Agent conflict repair
 
 The [conflict notification workflow](../../.github/workflows/fork-conflict-repair.yml)

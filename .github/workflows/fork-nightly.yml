@@ -120,6 +120,11 @@ jobs:
         env:
           T3CODE_TELEMETRY_CHANNEL: dev
         run: vp run build:desktop
+      # Artifact uploads omit hidden files; use the upstream desktop handoff name.
+      - name: Stage web asset manifest
+        run: |
+          client=apps/server/dist/client
+          cp "$client/.vite/manifest.json" "$client/vite-manifest.release.json"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: js-bundle
@@ -154,6 +159,11 @@ jobs:
         with:
           name: js-bundle
           path: apps
+      - name: Restore web asset manifest
+        run: |
+          client=apps/server/dist/client
+          mkdir -p "$client/.vite"
+          mv "$client/vite-manifest.release.json" "$client/.vite/manifest.json"
       - name: Align package versions
         env:
           VERSION: ${{ needs.sync.outputs.version }}
