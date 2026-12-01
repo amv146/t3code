@@ -163,12 +163,16 @@ test("the fork nightly preserves the web manifest across the JS bundle artifact"
 });
 
 test("the Windows release falls back when GitHub cannot serve Jsign but never installs unverified bytes", (t) => {
-  const workflow = fs.readFileSync(path.join(__dirname, "../workflows/release-desktop.yml"), "utf8");
+  const workflow = fs.readFileSync(
+    path.join(__dirname, "../workflows/release-desktop.yml"),
+    "utf8",
+  );
   const step = workflow.match(
     /- name: Install jsign\n(?:        [^\n]+\n)*?        run: \|\n((?:          .*\n|\n)+)/,
   );
   assert.ok(step);
-  const script = `
+  const script =
+    `
     curl() {
       local url="\${@: -1}"
       printf '%s\\n' "$url" >> "$RUNNER_TEMP/urls"
