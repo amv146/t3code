@@ -312,7 +312,12 @@ jobs:
           set -euo pipefail
           dir="$RUNNER_TEMP/jsign"
           mkdir -p "$dir"
-          curl -fsSL --retry 3 -o "$dir/jsign.jar" https://github.com/ebourg/jsign/releases/download/7.6/jsign-7.6.jar
+          version=7.6
+          download=(curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 -o "$dir/jsign.jar")
+          if ! "${download[@]}" "https://github.com/ebourg/jsign/releases/download/$version/jsign-$version.jar"; then
+            echo "::warning::Jsign download from GitHub Releases failed; trying Maven Central."
+            "${download[@]}" "https://repo.maven.apache.org/maven2/net/jsign/jsign/$version/jsign-$version.jar"
+          fi
           echo "6cf58aa080e7ff82656f320cff8d4a3bff30408df8766806dcba3740dd839fa5  $dir/jsign.jar" | sha256sum -c -
           printf '#!/bin/sh\nexec java -jar "%s" "$@"\n' "$dir/jsign.jar" > "$dir/jsign"
           chmod +x "$dir/jsign"

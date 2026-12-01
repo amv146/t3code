@@ -59,6 +59,10 @@ Configure `t3` on npm with GitHub Actions Trusted Publishing for `.github/workfl
 
 Set secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TRUSTED_SIGNING_ENDPOINT`, `AZURE_TRUSTED_SIGNING_ACCOUNT_NAME`, `AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME`, and `AZURE_TRUSTED_SIGNING_PUBLISHER_NAME` with an Entra service principal granted Trusted Signing permissions.
 
+Linux runners download Jsign from GitHub Releases, falling back to Maven Central
+if the download fails. Both sources must match the same pinned SHA-256. A failure
+in **Install jsign** occurs before Azure Trusted Signing is contacted.
+
 ## Ongoing stable release checklist
 
 1. Verify the latest nightly (desktop launch, `npm view t3@<version> version`, remote server update + DB migration smoke test).
