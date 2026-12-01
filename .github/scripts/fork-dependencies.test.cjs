@@ -11,13 +11,14 @@ function fixture(t) {
   return root;
 }
 
-function run(script, env) {
+function run(script, env, cwd) {
   const result = spawnSync(
     "bash",
     ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
     {
       encoding: "utf8",
       env: { ...process.env, ...env },
+      cwd,
     },
   );
   assert.ifError(result.error);
@@ -129,4 +130,34 @@ test("fork browser dependency checks avoid unnecessary APT installs without mask
       installs ? "apps/web/node_modules/playwright/cli.js install-deps chromium\n" : "",
     );
   }
+});
+
+test("the fork nightly preserves the web manifest across the JS bundle artifact", (t) => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../workflows/fork-nightly.yml"), "utf8");
+  function step(name) {
+    const body = workflow.match(
+      new RegExp(`- name: ${name}\\n        run: \\|\\n((?:          .*\\n|\\n)+)`),
+    );
+    assert.ok(body, `fork-nightly.yml is missing ${name}`);
+    return body[1].replace(/^          /gm, "");
+  }
+
+  const build = fixture(t);
+  const wsl = fixture(t);
+  const client = path.join("apps", "server", "dist", "client");
+  const manifest = path.join(client, ".vite", "manifest.json");
+  const payload = '{"index.html":{"file":"assets/index.js"}}';
+  fs.mkdirSync(path.join(build, client, ".vite"), { recursive: true });
+  fs.writeFileSync(path.join(build, manifest), payload);
+  const stage = run(step("Stage web asset manifest"), {}, build);
+  assert.equal(stage.status, 0, stage.stderr);
+
+  // The artifact contains the visible handoff file, not the hidden .vite directory.
+  fs.mkdirSync(path.join(wsl, client), { recursive: true });
+  const handoff = path.join(client, "vite-manifest.release.json");
+  fs.copyFileSync(path.join(build, handoff), path.join(wsl, handoff));
+  const restore = run(step("Restore web asset manifest"), {}, wsl);
+  assert.equal(restore.status, 0, restore.stderr);
+  assert.equal(fs.readFileSync(path.join(wsl, manifest), "utf8"), payload);
+  assert.equal(fs.existsSync(path.join(wsl, handoff)), false);
 });
