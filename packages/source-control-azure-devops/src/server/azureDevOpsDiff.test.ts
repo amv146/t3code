@@ -4,7 +4,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   azureDevOpsFilePatch,
-  byteLength,
   formatAzureDevOpsDiffCursor,
   MAX_FILE_DIFF_EDITS,
   parseAzureDevOpsDiffCursor,
