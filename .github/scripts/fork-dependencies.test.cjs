@@ -62,9 +62,16 @@ test("APT failover covers GitHub mirror lists, direct Ubuntu sources, and existi
         fi
       done
       "\${args[@]}"
+    }
+    curl() {
+      if [[ -n "\${FIXTURE_LIVE_MIRROR:-}" && "$*" == *"$FIXTURE_LIVE_MIRROR"* ]]; then
+        return 0
+      fi
+      return 1
     }\n` + step[1].replace(/^        /gm, "");
   const env = { FIXTURE_APT: root.replaceAll("\\", "/") };
-  const result = run(script, env);
+  const liveMirror = "https://mirrors.edge.kernel.org/ubuntu";
+  const result = run(script, { ...env, FIXTURE_LIVE_MIRROR: liveMirror });
   assert.equal(result.status, 0, result.stderr);
   const mirror = "mirror+file:/etc/apt/blacksmith-ubuntu-mirrors.txt";
   assert.equal(
@@ -87,7 +94,34 @@ test("APT failover covers GitHub mirror lists, direct Ubuntu sources, and existi
     fs.readFileSync(path.join(root, "sources.list.d/blacksmith.sources"), "utf8"),
     sources["sources.list.d/blacksmith.sources"],
   );
-  assert.equal(run(script, env).status, 0);
+  assert.equal(
+    fs.readFileSync(path.join(root, "blacksmith-ubuntu-mirrors.txt"), "utf8"),
+    `${liveMirror}\tpriority:1\n`,
+  );
+  const fallback = run(script, { ...env, FIXTURE_LIVE_MIRROR: "" });
+  assert.equal(fallback.status, 0, fallback.stderr);
+  assert.equal(
+    fs.readFileSync(path.join(root, "blacksmith-ubuntu-mirrors.txt"), "utf8"),
+    [
+      "https://archive.ubuntu.com/ubuntu\tpriority:1",
+      "https://mirrors.edge.kernel.org/ubuntu\tpriority:2",
+      "https://mirror.math.princeton.edu/pub/ubuntu\tpriority:3",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(run(script, { ...env, FIXTURE_LIVE_MIRROR: "" }).status, 0);
+});
+
+test("the desktop signer retries GitHub downloads and keeps its Maven fallback", () => {
+  const workflow = fs.readFileSync(
+    path.join(__dirname, "../workflows/release-desktop.yml"),
+    "utf8",
+  );
+  const step = workflow.match(/- name: Install jsign\n([\s\S]*?)(?=\n      - name:|\n      - uses:)/);
+  assert.ok(step);
+  assert.match(step[1], /--retry 3 --retry-all-errors/);
+  assert.match(step[1], /repo\.maven\.apache\.org\/maven2\/net\/jsign\/jsign/);
+  assert.match(step[1], /sha256sum -c/);
 });
 
 test("fork browser dependency checks avoid unnecessary APT installs without masking failures", (t) => {
