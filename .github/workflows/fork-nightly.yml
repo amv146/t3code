@@ -92,6 +92,8 @@ jobs:
           if grep '=> not found' <<< "$libraries"; then
             node apps/web/node_modules/playwright/cli.js install-deps chromium
           fi
+      - name: Install browser secret helper build libraries
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
       - name: Check fork changes against the upstream nightly
         env:
           UPSTREAM_SHA: ${{ needs.sync.outputs.upstream_sha }}
@@ -114,8 +116,6 @@ jobs:
         env:
           VERSION: ${{ needs.sync.outputs.version }}
         run: node scripts/update-release-package-versions.ts "$VERSION"
-      - name: Install browser secret helper build libraries
-        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
       - name: Build server, web, and desktop bundles
         env:
           T3CODE_TELEMETRY_CHANNEL: dev

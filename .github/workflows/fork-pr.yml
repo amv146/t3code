@@ -55,6 +55,8 @@ jobs:
           if grep '=> not found' <<< "$libraries"; then
             node apps/web/node_modules/playwright/cli.js install-deps chromium
           fi
+      - name: Install browser secret helper build libraries
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
       - name: Check changes against the target branch
         env:
           BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base) }}
