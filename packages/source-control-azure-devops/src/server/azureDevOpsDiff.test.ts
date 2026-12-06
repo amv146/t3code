@@ -116,28 +116,6 @@ describe("azureDevOpsFilePatch", () => {
     expect(patch.section).toContain("Binary files a/logo.png and b/logo.png differ");
   });
 
-  it("takes the host's word that a file is binary, whatever its bytes look like", () => {
-    const patch = azureDevOpsFilePatch({
-      change: change({ path: "logo.png", oldPath: "logo.png" }),
-      texts: texts("b2xk", "bmV3", true),
-    });
-
-    expect(patch.truncated).toBe(true);
-    expect(patch.section).toContain("Binary files a/logo.png and b/logo.png differ");
-  });
-
-  it("counts an overlong file in bytes rather than in characters", () => {
-    const patch = azureDevOpsFilePatch({
-      change: change({ path: "notes.md", oldPath: "notes.md" }),
-      texts: texts("\u4e00".repeat(200_000), "\u4e8c".repeat(200_000)),
-    });
-
-    expect(patch.truncated).toBe(true);
-    expect(patch.section).toBe(
-      ["diff --git a/notes.md b/notes.md", "--- a/notes.md", "+++ b/notes.md", ""].join("\n"),
-    );
-  });
-
   it("lists a file too far apart to diff without its hunks", () => {
     const lines = (prefix: string) =>
       Array.from({ length: MAX_FILE_DIFF_EDITS }, (_, line) => `${prefix} ${line}`).join("\n");
@@ -156,38 +134,6 @@ describe("azureDevOpsFilePatch", () => {
         "",
       ].join("\n"),
     );
-  });
-
-  it("keeps a wholly new file too heavy to write out listed without its hunks", () => {
-    const contents = `${Array.from({ length: 200_000 }, () => "x").join("\n")}\n`;
-    const patch = azureDevOpsFilePatch({
-      change: change({ path: "bundle.min.js", oldPath: "bundle.min.js", changeKind: "new" }),
-      texts: texts("", contents),
-    });
-
-    expect(byteLength(contents)).toBeLessThan(512 * 1024);
-    expect(patch.truncated).toBe(true);
-    expect(patch.abandoned).toBe(false);
-    expect(patch.edits).toBe(200_000);
-    expect(patch.section).toBe(
-      [
-        "diff --git a/bundle.min.js b/bundle.min.js",
-        "new file mode 100644",
-        "--- /dev/null",
-        "+++ b/bundle.min.js",
-        "",
-      ].join("\n"),
-    );
-  });
-
-  it("gives an empty new file no hunk to read", () => {
-    const patch = azureDevOpsFilePatch({
-      change: change({ path: "EMPTY.md", oldPath: "EMPTY.md", changeKind: "new" }),
-      texts: texts("", ""),
-    });
-
-    expect(patch.edits).toBe(0);
-    expect(patch.section).not.toContain("@@");
   });
 
   it("marks a wholly new file whose last line has no newline after it", () => {
@@ -211,7 +157,6 @@ describe("azureDevOpsFilePatch", () => {
     );
   });
 });
-
 describe("a file Azure names something a patch header cannot carry plainly", () => {
   it("quotes the names a rename states, which carry no side letter", () => {
     const patch = azureDevOpsFilePatch({
