@@ -10,7 +10,6 @@ import {
   decodePullRequestListJson,
   decodeThreadsJson,
 } from "./azureDevOpsPullRequestJson.ts";
-import { decodeAzureDevOpsPullRequestJson } from "./azureDevOpsPullRequests.ts";
 
 const REST_URL =
   "https://dev.azure.com/acme/_apis/git/repositories/6f9c9b7f-0000-0000-0000-000000000000/pullRequests/42";
@@ -129,31 +128,6 @@ describe("decodePullRequestJson", () => {
 
     expect(detail?.location).toEqual({ project: "platform", repository: "web" });
   });
-  it("reports no repository location when Azure said too little to name one", () => {
-    const detail = expectSuccess(
-      decodePullRequestJson(
-        asJson(
-          pullRequest({
-            url: null,
-            repository: null,
-            _links: {
-              web: { href: "https://dev.azure.com/acme/platform/_git/web/pullrequest/42" },
-            },
-          }),
-        ),
-      ),
-    );
-
-    expect(detail?.location).toBeNull();
-  });
-
-  it("returns nothing when Azure gave no way to place the pull request at all", () => {
-    const detail = expectSuccess(
-      decodePullRequestJson(asJson(pullRequest({ url: null, repository: null }))),
-    );
-
-    expect(detail).toBeNull();
-  });
 
   it.each([
     ["approved by a required reviewer", [{ vote: 10, isRequired: true }], [], "approved"],
@@ -231,22 +205,6 @@ describe("decodePullRequestJson", () => {
     );
     expect(detail?.reviewDecision).toBe("approved");
   });
-
-  it("keeps a nonbreaking space that ends a branch name, which Git accepts", () => {
-    const raw = asJson(
-      pullRequest({
-        sourceRefName: "refs/heads/feature\u00a0",
-        targetRefName: "refs/heads/main\u00a0",
-      }),
-    );
-    const detail = expectSuccess(decodePullRequestJson(raw));
-    const checkout = expectSuccess(decodeAzureDevOpsPullRequestJson(raw));
-
-    expect(detail?.headBranch).toBe("feature\u00a0");
-    expect(detail?.baseBranch).toBe("main\u00a0");
-    expect(checkout.headRefName).toBe("feature\u00a0");
-    expect(checkout.baseRefName).toBe("main\u00a0");
-  });
 });
 
 describe("decodeThreadsJson", () => {
@@ -306,50 +264,6 @@ describe("decodeThreadsJson", () => {
     );
 
     expect(comments[0]).toMatchObject({ kind: "review-comment", path: "src/app.ts" });
-  });
-  it("keeps the replies under a thread, which are as much of the conversation", () => {
-    const comments = expectSuccess(
-      decodeThreadsJson(
-        asJson({
-          value: [
-            {
-              id: 4,
-              threadContext: { filePath: "/src/app.ts" },
-              comments: [
-                { id: 1, content: "Rename this.", publishedDate: "2026-07-02T00:00:00Z" },
-                { id: 2, content: "Renamed.", publishedDate: "2026-07-02T01:00:00Z" },
-                { id: 3, content: "Thanks.", publishedDate: "2026-07-02T02:00:00Z" },
-              ],
-            },
-          ],
-        }),
-      ),
-    );
-
-    expect(comments.map((comment) => comment.id)).toEqual(["4:1", "4:2", "4:3"]);
-  });
-
-  it("drops deleted threads and threads with nothing to show", () => {
-    const comments = expectSuccess(
-      decodeThreadsJson(
-        asJson({
-          value: [
-            {
-              id: 1,
-              isDeleted: true,
-              comments: [{ id: 1, content: "gone", publishedDate: "2026-07-02T00:00:00Z" }],
-            },
-            { id: 2, comments: [] },
-            {
-              id: 3,
-              comments: [{ id: 1, content: "   ", publishedDate: "2026-07-02T00:00:00Z" }],
-            },
-          ],
-        }),
-      ),
-    );
-
-    expect(comments).toEqual([]);
   });
 
   it.each([

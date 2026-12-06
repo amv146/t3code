@@ -29,6 +29,7 @@ test("APT failover covers GitHub mirror lists, direct Ubuntu sources, and existi
   const root = fixture(t);
   fs.mkdirSync(path.join(root, "sources.list.d"));
   fs.mkdirSync(path.join(root, "apt.conf.d"));
+  fs.writeFileSync(path.join(root, "os-release"), "VERSION_CODENAME=noble\n");
   const sources = {
     "sources.list": [
       "deb http://azure.archive.ubuntu.com/ubuntu/ noble main",
@@ -62,7 +63,8 @@ test("APT failover covers GitHub mirror lists, direct Ubuntu sources, and existi
         fi
       done
       "\${args[@]}"
-    }\n` + step[1].replace(/^        /gm, "");
+    }\n` +
+    step[1].replace(/^        /gm, "").replace("/etc/os-release", '"$FIXTURE_APT/os-release"');
   const curlCalls = path.join(root, "curl-calls");
   const env = {
     FIXTURE_APT: root.replaceAll("\\", "/"),
@@ -71,7 +73,7 @@ test("APT failover covers GitHub mirror lists, direct Ubuntu sources, and existi
   const withCurl = `curl() {
     local url="\${@: -1}"
     printf '%s\\n' "$url" >> "$FIXTURE_CURL_CALLS"
-    [[ "$url" == https://archive.ubuntu.com/ubuntu/dists/*/InRelease ]]
+    [[ "$url" == https://mirror.math.princeton.edu/pub/ubuntu/dists/noble/InRelease ]]
   }\n`;
   const result = run(withCurl + script, env);
   assert.equal(result.status, 0, result.stderr);
@@ -85,7 +87,7 @@ test("APT failover covers GitHub mirror lists, direct Ubuntu sources, and existi
   );
   assert.equal(
     fs.readFileSync(path.join(root, "blacksmith-ubuntu-mirrors.txt"), "utf8"),
-    "https://archive.ubuntu.com/ubuntu\tpriority:1\n",
+    "https://mirror.math.princeton.edu/pub/ubuntu\tpriority:1\n",
   );
   const mirror = "mirror+file:/etc/apt/blacksmith-ubuntu-mirrors.txt";
   assert.equal(

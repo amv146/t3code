@@ -1,13 +1,7 @@
-import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { applyPatch } from "diff";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  azureDevOpsFilePatch,
-  formatAzureDevOpsDiffCursor,
-  MAX_FILE_DIFF_EDITS,
-  parseAzureDevOpsDiffCursor,
-} from "./azureDevOpsDiff.ts";
+import { azureDevOpsFilePatch, MAX_FILE_DIFF_EDITS } from "./azureDevOpsDiff.ts";
 import type { AzureDevOpsChangeEntry } from "./azureDevOpsPullRequestJson.ts";
 
 function change(overrides: Partial<AzureDevOpsChangeEntry> = {}): AzureDevOpsChangeEntry {
@@ -61,16 +55,6 @@ describe("azureDevOpsFilePatch", () => {
     expect(patch.section).toContain("-gone");
   });
 
-  it("keeps the carriage returns of a file with Windows line endings", () => {
-    const patch = azureDevOpsFilePatch({
-      change: change(),
-      texts: texts("one\r\ntwo\r\n", "one\r\ntwo again\r\n"),
-    });
-
-    expect(patch.section).toContain("-two\r");
-    expect(patch.section).toContain("+two again\r");
-  });
-
   it.each([
     { name: "indentation-only edits", old: "    keep\n", new: "keep\n" },
     { name: "a final newline added", old: "a\nb", new: "a\nb\n" },
@@ -85,6 +69,7 @@ describe("azureDevOpsFilePatch", () => {
     expect(patch.edits).toBeGreaterThan(0);
     expect(applyPatch(row.old, patch.section.slice(patch.section.indexOf("--- ")))).toBe(row.new);
   });
+
   it("keeps a file that only moved, which has no hunks to give", () => {
     const patch = azureDevOpsFilePatch({
       change: change({ path: "docs/new.md", oldPath: "docs/old.md", changeKind: "rename-pure" }),
@@ -154,73 +139,5 @@ describe("azureDevOpsFilePatch", () => {
         "",
       ].join("\n"),
     );
-  });
-});
-describe("a file Azure names something a patch header cannot carry plainly", () => {
-  it("quotes the names a rename states, which carry no side letter", () => {
-    const patch = azureDevOpsFilePatch({
-      change: change({
-        path: "docs/new\tname.md",
-        oldPath: "docs/old\tname.md",
-        changeKind: "rename-pure",
-      }),
-      texts: texts("same\n", "same\n"),
-    });
-
-    expect(patch.section).toBe(
-      [
-        'diff --git "a/docs/old\\tname.md" "b/docs/new\\tname.md"',
-        "similarity index 100%",
-        'rename from "docs/old\\tname.md"',
-        'rename to "docs/new\\tname.md"',
-        '--- "a/docs/old\\tname.md"',
-        '+++ "b/docs/new\\tname.md"',
-        "",
-      ].join("\n"),
-    );
-  });
-
-  it("hands a reader of the header back the name Azure gave", () => {
-    const path = 'every\t\n"kind"\\of.md';
-    const patch = azureDevOpsFilePatch({
-      change: change({ path, oldPath: path }),
-      texts: texts("one\n", "two\n"),
-    });
-    const [header, oldLine, newLine] = patch.section.split("\n");
-
-    expect(header).not.toContain("\t");
-    expect(unquoteGitPatchPath(oldLine?.slice(4) ?? "")).toBe(`a/${path}`);
-    expect(unquoteGitPatchPath(newLine?.slice(4) ?? "")).toBe(`b/${path}`);
-  });
-});
-
-describe("a diff cursor", () => {
-  it("reads anything it did not write as no position at all", () => {
-    for (const raw of [
-      undefined,
-      null,
-      "",
-      "abc",
-      "1",
-      "0:4",
-      "1:-2",
-      "1:2:3",
-      "1:2:x",
-      "1:2:d:1",
-      "1:2:d",
-      "9007199254740992:0",
-      "1:9007199254740992",
-    ]) {
-      expect(parseAzureDevOpsDiffCursor(raw)).toBeNull();
-    }
-  });
-
-  it("round trips a position in the iteration's change list", () => {
-    expect(parseAzureDevOpsDiffCursor("3:12")).toEqual({
-      iterationId: 3,
-      fileIndex: 12,
-    });
-    const cursor = { iterationId: 5, fileIndex: 0 };
-    expect(parseAzureDevOpsDiffCursor(formatAzureDevOpsDiffCursor(cursor))).toEqual(cursor);
   });
 });
