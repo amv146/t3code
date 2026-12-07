@@ -29,6 +29,7 @@ test("APT failover covers GitHub mirror lists, direct Ubuntu sources, and existi
   const root = fixture(t);
   fs.mkdirSync(path.join(root, "sources.list.d"));
   fs.mkdirSync(path.join(root, "apt.conf.d"));
+  fs.writeFileSync(path.join(root, "os-release"), "VERSION_CODENAME=noble\n");
   const sources = {
     "sources.list": [
       "deb http://azure.archive.ubuntu.com/ubuntu/ noble main",
@@ -62,10 +63,32 @@ test("APT failover covers GitHub mirror lists, direct Ubuntu sources, and existi
         fi
       done
       "\${args[@]}"
-    }\n` + step[1].replace(/^        /gm, "");
-  const env = { FIXTURE_APT: root.replaceAll("\\", "/") };
-  const result = run(script, env);
+    }\n` +
+    step[1].replace(/^        /gm, "").replace("/etc/os-release", '"$FIXTURE_APT/os-release"');
+  const curlCalls = path.join(root, "curl-calls");
+  const env = {
+    FIXTURE_APT: root.replaceAll("\\", "/"),
+    FIXTURE_CURL_CALLS: curlCalls.replaceAll("\\", "/"),
+  };
+  const withCurl = `curl() {
+    local url="\${@: -1}"
+    printf '%s\\n' "$url" >> "$FIXTURE_CURL_CALLS"
+    [[ "$url" == https://mirror.math.princeton.edu/pub/ubuntu/dists/noble/InRelease ]]
+  }\n`;
+  const result = run(withCurl + script, env);
   assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(
+    fs
+      .readFileSync(curlCalls, "utf8")
+      .trim()
+      .split("\n")
+      .map((url) => new URL(url).hostname),
+    ["archive.ubuntu.com", "mirrors.edge.kernel.org", "mirror.math.princeton.edu"],
+  );
+  assert.equal(
+    fs.readFileSync(path.join(root, "blacksmith-ubuntu-mirrors.txt"), "utf8"),
+    "https://mirror.math.princeton.edu/pub/ubuntu\tpriority:1\n",
+  );
   const mirror = "mirror+file:/etc/apt/blacksmith-ubuntu-mirrors.txt";
   assert.equal(
     fs.readFileSync(path.join(root, "sources.list"), "utf8"),
@@ -87,7 +110,7 @@ test("APT failover covers GitHub mirror lists, direct Ubuntu sources, and existi
     fs.readFileSync(path.join(root, "sources.list.d/blacksmith.sources"), "utf8"),
     sources["sources.list.d/blacksmith.sources"],
   );
-  assert.equal(run(script, env).status, 0);
+  assert.equal(run(withCurl + script, env).status, 0);
 });
 
 test("fork browser dependency checks avoid unnecessary APT installs without masking failures", (t) => {

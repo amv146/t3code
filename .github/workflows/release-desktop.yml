@@ -313,7 +313,7 @@ jobs:
           dir="$RUNNER_TEMP/jsign"
           mkdir -p "$dir"
           version=7.6
-          download=(curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 -o "$dir/jsign.jar")
+          download=(curl -fsSL --retry 2 --retry-all-errors --connect-timeout 10 --max-time 30 -o "$dir/jsign.jar")
           if ! "${download[@]}" "https://github.com/ebourg/jsign/releases/download/$version/jsign-$version.jar"; then
             echo "::warning::Jsign download from GitHub Releases failed; trying Maven Central."
             "${download[@]}" "https://repo.maven.apache.org/maven2/net/jsign/jsign/$version/jsign-$version.jar"
