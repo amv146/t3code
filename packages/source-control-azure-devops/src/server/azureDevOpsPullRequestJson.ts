@@ -310,7 +310,7 @@ function toReviewDecision(
   return states.includes("APPROVED") ? "approved" : "review-required";
 }
 
-type RawThreadProperties = NonNullable<typeof RawThreadSchema.Type["properties"]>;
+type RawThreadProperties = NonNullable<(typeof RawThreadSchema.Type)["properties"]>;
 
 function propertyText(property: RawThreadProperties[keyof RawThreadProperties]): string | null {
   const value = property?.$value;
