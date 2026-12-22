@@ -23,7 +23,7 @@ jobs:
     name: Fork PR validation
     if: github.repository == 'amv146/t3code'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       # Default credential persistence avoids early cleanup of vendored gitlinks without .gitmodules.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -61,4 +61,4 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base) }}
         # Nightly merges can select hundreds of serial Git/SQLite test files.
-        run: vp run check:changed "$BASE" --timeout 2100
+        run: vp run check:changed "$BASE" --timeout 3000
