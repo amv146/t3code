@@ -59,7 +59,7 @@ it.each([80, 100])(
         );
         expect(root.style.getPropertyValue("--glass-opacity")).toBe(`${opacity}%`);
         expect(root.style.getPropertyValue("--glass-blur")).toBe(opaque ? "0px" : "");
-        expect(root.style.getPropertyValue("--dialog-backdrop-filter")).toBe(opaque ? "none" : "");
+        expect(root.style.getPropertyValue("--glass-backdrop-filter")).toBe(opaque ? "none" : "");
         expect(getComputedStyle(backdrop).backgroundColor).toBe(tint);
         await expect.element(action).toHaveFocus();
       }
