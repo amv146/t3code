@@ -448,6 +448,7 @@ describe("DirectEndpoints over T3 Connect", () => {
                 Effect.as(new Set(addresses.filter((address) => address === "192.168.1.10"))),
               ),
             ),
+            Layer.succeed(DirectEndpoints.CloudMetadataProbe, Effect.succeed(false)),
             Layer.succeed(HostProcess.Platform, "darwin"),
             Layer.succeed(HostProcess.NetworkInterfaces, () => INTERFACES),
             FileSystem.layerNoop({}),
