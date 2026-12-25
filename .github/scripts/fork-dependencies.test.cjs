@@ -155,6 +155,20 @@ test("fork browser dependency checks avoid unnecessary APT installs without mask
   }
 });
 
+test("web CI retains Chromium cache saving and fork APT failover", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../workflows/ci.yml"), "utf8");
+  const webJob = workflow.split("\n  test_web:\n")[1]?.split("\n  test_server:\n")[0];
+  assert.ok(webJob);
+  assert.match(
+    webJob,
+    /- name: Save Chromium\n        if: github\.event_name == 'push' && matrix\.shard == 1 && steps\.chromium_cache\.outputs\.cache-hit != 'true'\n        uses: actions\/cache\/save@/,
+  );
+  assert.match(
+    webJob,
+    /- uses: \.\/\.github\/actions\/setup-apt-mirrors\n        if: github\.repository == 'amv146\/t3code'[\s\S]*- name: Install missing Chromium system dependencies/,
+  );
+});
+
 test("the fork nightly preserves the web manifest across the JS bundle artifact", (t) => {
   const workflow = fs.readFileSync(path.join(__dirname, "../workflows/fork-nightly.yml"), "utf8");
   function step(name) {
