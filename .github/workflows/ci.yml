@@ -529,12 +529,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
 
+      - uses: ./.github/actions/setup-apt-mirrors
+        if: github.repository == 'amv146/t3code'
+
       - name: Install Chromium for web browser tests
         if: steps.chromium_cache.outputs.cache-hit != 'true'
         run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
-
-      - uses: ./.github/actions/setup-apt-mirrors
-        if: github.repository == 'amv146/t3code'
 
       - name: Install missing Chromium system dependencies
         run: |
