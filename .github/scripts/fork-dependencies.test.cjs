@@ -155,6 +155,33 @@ test("fork browser dependency checks avoid unnecessary APT installs without mask
   }
 });
 
+test("CI keeps fork APT mirrors and saves its Chromium cache only on main pushes", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../workflows/ci.yml"), "utf8");
+  function job(name) {
+    const start = workflow.search(new RegExp(`^  ${name}:\\n`, "m"));
+    assert.notEqual(start, -1, `ci.yml is missing ${name}`);
+    const next = workflow.slice(start + 1).match(/\n  [a-z_]+:/);
+    return workflow.slice(start, next ? start + 1 + next.index : undefined);
+  }
+
+  const web = job("test_web");
+  assert.match(web, /runs-on: \$\{\{ github\.repository == 'amv146\/t3code'/);
+  assert.match(web, /uses: \.\/\.github\/actions\/setup-apt-mirrors/);
+  assert.match(web, /uses: actions\/cache\/restore@/);
+  assert.match(
+    web,
+    /name: Save Chromium\n\s+if: github\.event_name == 'push' && matrix\.shard == 1/,
+  );
+
+  const server = job("test_server");
+  assert.match(server, /runs-on: \$\{\{ github\.repository == 'amv146\/t3code'/);
+  assert.match(server, /uses: \.\/\.github\/actions\/setup-apt-mirrors/);
+  assert.match(
+    server,
+    /if: github\.repository == 'amv146\/t3code' && steps\.changes\.outputs\.test_server != 'false'/,
+  );
+});
+
 test("the fork nightly preserves the web manifest across the JS bundle artifact", (t) => {
   const workflow = fs.readFileSync(path.join(__dirname, "../workflows/fork-nightly.yml"), "utf8");
   function step(name) {
