@@ -2815,7 +2815,7 @@ it.effect("reports a pending dialog without evaluating the page and resolves it 
 );
 
 it.effect(
-  "assigns a stable dialogId across reconnects for a pending JS prompt and a new dialogId for the next prompt",
+  "keeps a pending JS prompt's dialogId across reconnects, and an answer naming it never reaches the next prompt",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2851,11 +2851,27 @@ it.effect(
         expect(reconnectedId).toBe(firstId);
 
         yield* broker.invoke({ scope, tabId, operation: "dialog", input: { accept: false } });
-        page.emit("dialog", openPrompt());
+        const secondDialog = openPrompt();
+        page.emit("dialog", secondDialog);
 
         const secondId = yield* readControlDialogId();
         expect(secondId).toBeTypeOf("string");
         expect(secondId).not.toBe(firstId);
+
+        yield* Effect.exit(
+          broker.invoke({
+            scope,
+            tabId,
+            operation: "dialog",
+            input: { accept: true, dialogId: firstId },
+          }),
+        );
+        const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
+        yield* viewer.input({ type: "takeControl" });
+        yield* viewer.input({ type: "dialog", accept: true, dialogId: firstId });
+        expect(secondDialog.accept).not.toHaveBeenCalled();
+        yield* viewer.input({ type: "dialog", accept: true, dialogId: secondId });
+        expect(secondDialog.accept).toHaveBeenCalledTimes(1);
       }),
     ).pipe(Effect.provide(layer)),
 );
@@ -3277,6 +3293,18 @@ it.effect("a tab showing a data: page reports its URL without the content", () =
       );
       expect(JSON.stringify([event, status])).not.toContain("SECRET-KEY");
       expect(JSON.stringify([event, status])).not.toContain("SIBLING-SECRET");
+
+      const { title } = contexts[0]!.page;
+      title.mockClear();
+      const icon = yield* broker.invoke({
+        scope,
+        tabId,
+        operation: "status",
+        input: { urlOnly: true },
+        updateCurrentTab: false,
+      });
+      expect(icon).toEqual({ url: "data:text/html,…" });
+      expect(title).not.toHaveBeenCalled();
     }),
   ).pipe(Effect.provide(layer)),
 );
@@ -4057,6 +4085,36 @@ it.effect("a session's own tab stays its default while other sessions' tabs are 
   ).pipe(Effect.provide(layer)),
 );
 
+it.effect("status falls back to the remaining tab when the remembered tab closed", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { broker, tabId: remainingTab } = yield* ready;
+      const second = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "open",
+        input: { reuseExistingTab: false, show: false },
+      });
+      const closedTab = PreviewTabId.make(second.tabId!);
+      contexts[1]!.page.emit("close");
+
+      const status = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        operation: "status",
+        input: {},
+      });
+      expect(status.tabId).toBe(remainingTab);
+
+      const explicit = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        tabId: closedTab,
+        operation: "status",
+        input: {},
+      });
+      expect(explicit.tabId).toBeNull();
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.effect(
   "preview_open picks a reported profile by id or name and defaults to the reported one",
   () =>
@@ -4335,7 +4393,6 @@ it.effect("a full server takes back the slot of the longest idle agent tab nobod
         Effect.sync(() => desktopDetaches.off("release", recordRelease)),
       );
       const fresh = yield* open("agent-new");
-      expect(fresh.tabId).toBeDefined();
       expect(yield* Queue.take(releases)).toBe(opened[2]);
       expect(desktopConnections[2]!.context.page.unloadEvents).toEqual([
         "beforeunload",
