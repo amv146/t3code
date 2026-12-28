@@ -155,6 +155,23 @@ test("fork browser dependency checks avoid unnecessary APT installs without mask
   }
 });
 
+test("server test shards retain the fork runner and APT setup with job-level change gating", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../workflows/ci.yml"), "utf8");
+  const job = workflow.match(/^  test_server:\n([\s\S]*?)(?=^  [a-z_]+:\n)/m);
+  assert.ok(job, "ci.yml must contain the server test job");
+  assert.match(job[1], /^    needs: changes$/m);
+  assert.match(job[1], /needs\.changes\.outputs\.test_server != 'false'/);
+  assert.match(
+    job[1],
+    /runs-on: \$\{\{ github\.repository == 'amv146\/t3code' && 'ubuntu-24\.04' \|\| 'blacksmith-4vcpu-ubuntu-2404' \}\}/,
+  );
+  assert.match(
+    job[1],
+    /- uses: \.\/\.github\/actions\/setup-apt-mirrors\n        if: github\.repository == 'amv146\/t3code'/,
+  );
+  assert.doesNotMatch(job[1], /steps\.changes\.outputs\.test_server/);
+});
+
 test("the fork nightly preserves the web manifest across the JS bundle artifact", (t) => {
   const workflow = fs.readFileSync(path.join(__dirname, "../workflows/fork-nightly.yml"), "utf8");
   function step(name) {
