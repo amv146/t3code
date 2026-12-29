@@ -25,9 +25,19 @@ requests. The **Fork PR validation** check runs the changed-file checks on
 GitHub-hosted runners, with Chromium for browser tests. Both fork workflows
 install the libsecret development headers before validation because the Linux
 desktop tests compile the browser secret helper. Upstream CI uses
-maintainer-only Blacksmith runners. Fork PR checks allow 50 minutes per check step
-within a 60-minute job, since large nightly merges can select hundreds of serial
-server test files. This does not change individual test timeouts or skip tests.
+maintainer-only Blacksmith runners.
+
+For fewer than 100 changed files, Fork PR runs `vp run check:changed` on one
+runner. For larger diffs, four runners split the same selected Vitest files.
+Each runs its server files serially, balanced by upstream's recorded durations.
+A separate runner runs the remaining checks once, including Node tests and
+targeted React Compiler coverage. **Fork PR validation** requires every runner
+to pass. Each runner allows 50 minutes per check step within a 60-minute job.
+Individual test timeouts are unchanged.
+
+To reproduce one partition locally, run `vp run check:changed <base> --partition 2/4`
+or use `--partition checks`. Omit `--partition` for the full check.
+
 A push requests a new build even when upstream has not released another nightly.
 Builds use the upstream nightly's version core and a nightly build date
 and workflow run ID, so each build has a distinct updater-compatible version.

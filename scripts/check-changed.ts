@@ -46,6 +46,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
 import { vitePlusCommand } from "./check-changed-command.ts";
+import { isValidShard } from "./lib/sharded-tests.ts";
 
 const GiB = 1024 ** 3;
 
@@ -352,9 +353,14 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   readonly ref: Option.Option<string>;
   readonly concurrency: Option.Option<number>;
   readonly timeout: Option.Option<number>;
+  readonly partition: string;
   readonly compact: boolean;
   readonly format: boolean;
 }) {
+  const shard = input.partition !== "all" && input.partition !== "checks" ? input.partition : null;
+  if (input.format && input.partition !== "all") {
+    return yield* Effect.fail("check:changed: --format requires the full check.");
+  }
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -453,7 +459,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     };
     const keyHash = NodeCrypto.createHash("sha256");
     // CI changes test behavior (vite.config.ts rejects .only under CI).
-    keyHash.update(`${process.version}\0${base}\0${ci}\0`);
+    keyHash.update(`${process.version}\0${base}\0${ci}\0${input.partition}\0`);
     for (const category of Object.keys(INPUT_CATEGORY_LABELS) as ReadonlyArray<InputCategory>) {
       keyHash.update(`${category}:${categories[category]}\0`);
     }
@@ -679,7 +685,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
         ];
   const compilerFiles = compilerApps.reduce((count, app) => count + app.names.length, 0);
 
-  const steps: Array<Step<never>> = [
+  const testStep = (name: string, files: ReadonlyArray<string>, cwd = root) => ({
+    name,
+    run: vp(
+      ["test", "run", "--passWithNoTests", ...(shard ? ["--shard", shard] : []), ...files],
+      cwd,
+    ),
+    serial: true,
+  });
+  const checks: Array<Step<never>> = [
     ...(runPatchCheck ? [{ name: "unused patches", run: checkPatches }] : []),
     ...(preResults.length === 0 && present.length > 0
       ? [command("format", ["fmt", "--check", "--no-error-on-unmatched-pattern", ...present])]
@@ -713,18 +727,8 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       ? [command("astro check", ["run", "--filter", "@t3tools/marketing", "typecheck"])]
       : []),
     // From the repo root, the root vite.config.ts hands each file to its package's config.
-    ...(vitestTests.length > 0
-      ? [
-          {
-            ...command(`test (${vitestTests.length} files)`, [
-              "test",
-              "run",
-              "--passWithNoTests",
-              ...vitestTests,
-            ]),
-            serial: true,
-          },
-        ]
+    ...(input.partition === "all" && vitestTests.length > 0
+      ? [testStep(`test (${vitestTests.length} files)`, vitestTests)]
       : []),
     ...(nodeTests.length > 0
       ? [
@@ -752,6 +756,16 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       : []),
   ];
 
+  const steps: Array<Step<never>> = shard ? [] : checks;
+  if (shard) {
+    // Vitest uses the server's weighted sequencer only when run from the server package.
+    const server = vitestTests.filter((file) => file.startsWith("apps/server/"));
+    const other = vitestTests.filter((file) => !file.startsWith("apps/server/"));
+    if (server.length > 0) {
+      steps.push(testStep(`server test (${shard})`, server.map(inRoot), inRoot("apps/server")));
+    }
+    if (other.length > 0) steps.push(testStep(`test (${shard})`, other));
+  }
   const results = [
     ...preResults,
     ...(yield* runSteps(steps, { concurrency, timeoutSeconds, compact: input.compact })),
@@ -775,8 +789,10 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     "release smoke": outputs.release_smoke,
   }).flatMap(([job, runs]) => (runs ? [job] : []));
   if (ciOnly.length > 0) summary.push(`  CI also runs: ${ciOnly.join(", ")}`);
-  if (!runPatchCheck) summary.push("  unused patch check skipped: no dependency files changed");
-  if (!runKnip) summary.push("  knip skipped: no code or manifest changed");
+  if (!shard) {
+    if (!runPatchCheck) summary.push("  unused patch check skipped: no dependency files changed");
+    if (!runKnip) summary.push("  knip skipped: no code or manifest changed");
+  }
   yield* Console.log(`\n${summary.join("\n")}`);
 
   if (results.some((result) => result.outcome !== "pass")) return false;
@@ -821,6 +837,23 @@ export const checkChangedCommand = Command.make(
         "Seconds before a step is killed; also CHECK_CHANGED_TIMEOUT. Defaults to 900.",
       ),
       Flag.optional,
+    ),
+    partition: Flag.String("partition").pipe(
+      Flag.withSchema(
+        Schema.String.check(
+          Schema.makeFilter(
+            (value) =>
+              value === "all" ||
+              value === "checks" ||
+              isValidShard(value) ||
+              "Expected all, checks, or a shard index/count with 1 <= index <= count.",
+          ),
+        ),
+      ),
+      Flag.withDescription(
+        "Run all steps, checks except the main Vitest batch, or a Vitest shard (index/count).",
+      ),
+      Flag.withDefault("all"),
     ),
     compact: Flag.Boolean("compact").pipe(
       Flag.withDescription(
