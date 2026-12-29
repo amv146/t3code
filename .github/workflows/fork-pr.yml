@@ -19,11 +19,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Fork PR validation
+  plan:
+    name: Plan fork checks
     if: github.repository == 'amv146/t3code'
     runs-on: ubuntu-24.04
+    outputs:
+      base: ${{ steps.plan.outputs.base }}
+      partitions: ${{ steps.plan.outputs.partitions }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          sparse-checkout: .github
+      - id: plan
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base) }}
+        run: |
+          # Pin even a moving dispatch ref so all shards select the same files.
+          base=$(git merge-base HEAD "$BASE")
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          count=$(git diff --no-renames --name-only "$base" HEAD | wc -l)
+          if (( count >= 100 )); then
+            echo 'partitions=["checks","1/4","2/4","3/4","4/4"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'partitions=["all"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  run:
+    name: Fork PR (${{ matrix.partition }})
+    needs: plan
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: ${{ fromJSON(needs.plan.outputs.partitions) }}
     steps:
       # Default credential persistence avoids early cleanup of vendored gitlinks without .gitmodules.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -34,18 +65,23 @@ jobs:
             !/.repos/
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: ${{ matrix.partition == 'all' || matrix.partition == 'checks' }}
       - uses: ./.github/actions/setup-apt-mirrors
+        if: matrix.partition != 'checks'
       - name: Resolve Playwright version
+        if: matrix.partition != 'checks'
         id: playwright_version
         run: echo "version=$(node -p "require('./apps/web/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Cache Chromium
+        if: matrix.partition != 'checks'
         id: chromium_cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
       - name: Install Chromium for changed browser tests
-        if: steps.chromium_cache.outputs.cache-hit != 'true'
+        if: matrix.partition != 'checks' && steps.chromium_cache.outputs.cache-hit != 'true'
         run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
       - name: Install missing Chromium system dependencies
         run: |
@@ -55,10 +91,21 @@ jobs:
           if grep '=> not found' <<< "$libraries"; then
             node apps/web/node_modules/playwright/cli.js install-deps chromium
           fi
+        if: matrix.partition != 'checks'
       - name: Install browser secret helper build libraries
+        if: matrix.partition != 'checks'
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
       - name: Check changes against the target branch
         env:
-          BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base) }}
-        # Nightly merges can select hundreds of serial Git/SQLite test files.
-        run: vp run check:changed "$BASE" --timeout 3000
+          BASE: ${{ needs.plan.outputs.base }}
+          PARTITION: ${{ matrix.partition }}
+        run: vp run check:changed "$BASE" --timeout 3000 --partition "$PARTITION"
+
+  validate:
+    name: Fork PR validation
+    if: always() && github.repository == 'amv146/t3code'
+    needs: [plan, run]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all checks and test shards to pass
+        run: test "${{ needs.plan.result }}" = success && test "${{ needs.run.result }}" = success
