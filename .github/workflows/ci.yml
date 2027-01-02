@@ -22,7 +22,7 @@ jobs:
   # open: if the diff cannot be resolved, everything runs.
   changes:
     name: Changes
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'ubuntu-24.04' || 'blacksmith-2vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     outputs:
       build: ${{ steps.detect.outputs.build }}
@@ -115,7 +115,7 @@ jobs:
       contents: read
       id-token: write
     name: Lint
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'ubuntu-24.04' || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
       # With a sparse checkout, actions/checkout fetches file contents in a second round
@@ -228,7 +228,7 @@ jobs:
     name: Build
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'ubuntu-24.04' || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
       # The desktop build and its checks read no source from the apps excluded here. Their
@@ -438,7 +438,7 @@ jobs:
     name: ${{ matrix.suite == 'mobile' && 'Test Mobile' || 'Test' }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'ubuntu-24.04' || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
     # Mobile's compiler and React transforms compete with the desktop build.
     # Split only when both packages are selected. Match the whole name so
@@ -619,7 +619,7 @@ jobs:
     name: Test Web ${{ matrix.shard }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.test_web != 'false' }}
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'ubuntu-24.04' || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -652,9 +652,6 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
-
-      - uses: ./.github/actions/setup-apt-mirrors
-        if: github.repository == 'amv146/t3code'
 
       - name: Install Chromium for web browser tests
         if: steps.chromium_cache.outputs.cache-hit != 'true'
@@ -699,7 +696,7 @@ jobs:
     name: Test Server ${{ matrix.shard }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.test_server != 'false' }}
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'ubuntu-24.04' || 'blacksmith-4vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     # Shards take 2-5 minutes. When the shared task cache throttles reads, each
     # failed fetch stalls vp for 15-90s, which pushed shards past 10 minutes.
     timeout-minutes: 20
@@ -769,9 +766,6 @@ jobs:
       - name: Install Chromium for server browser integration tests
         if: steps.chromium_cache.outputs.cache-hit != 'true'
         run: node apps/server/node_modules/playwright-core/cli.js install --only-shell chromium
-
-      - uses: ./.github/actions/setup-apt-mirrors
-        if: github.repository == 'amv146/t3code'
 
       - name: Install missing Chromium system dependencies
         run: |
@@ -892,7 +886,7 @@ jobs:
     name: Rust
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'ubuntu-24.04' || 'blacksmith-4vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
     env:
       CARGO_INCREMENTAL: "0"
@@ -943,7 +937,7 @@ jobs:
     name: Mobile Native Static Analysis
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'macos-26' || 'blacksmith-6vcpu-macos-27' }}
+    runs-on: blacksmith-6vcpu-macos-27
     timeout-minutes: 10
     steps:
       # The excluded paths hold no Swift or Kotlin that lint:mobile checks. Manifests and
@@ -1020,7 +1014,7 @@ jobs:
     name: Release Smoke
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.release_smoke != 'false' }}
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'ubuntu-24.04' || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -1064,7 +1058,7 @@ jobs:
         mobile_native_static_analysis,
         release_smoke,
       ]
-    runs-on: ${{ github.repository == 'amv146/t3code' && 'ubuntu-24.04' || 'blacksmith-2vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     permissions:
       contents: read
