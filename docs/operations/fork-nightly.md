@@ -21,7 +21,16 @@ first fork release lists changes against its upstream nightly. Notes are
 generated from Git history without a paid model.
 
 Add fixes and features to this fork's `main` through normal commits or pull
-requests. The **Fork PR validation** check runs the changed-file checks on
+requests. Land each upstream PR or personal feature as its own pull request with
+a merge commit. Link the upstream PR in the description, or say the change is
+personal and stays in the fork. Include a test that fails if the behavior
+disappears. Conflict repairs rely on that history and those tests to keep the
+change, and a clean merge can still break a feature that has no test.
+
+Upstream's `ci.yml` is disabled in this fork and kept identical to upstream, so
+it cannot cause merge conflicts. Enabling it again needs GitHub-hosted runners.
+
+The **Fork PR validation** check runs the changed-file checks on
 GitHub-hosted runners, with Chromium for browser tests. Both fork workflows
 install the libsecret development headers before validation because the Linux
 desktop tests compile the browser secret helper. Upstream CI uses
